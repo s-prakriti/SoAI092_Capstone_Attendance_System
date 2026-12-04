@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SoAI-092 Capstone | Authenticated 1:1 FaceNet Classroom Attendance</title>
+  <link rel="stylesheet" href="/static/css/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1>Classroom Attendance Prototype (Project SoAI-092)</h1>
+      <p class="subtitle">Authenticated Login + 1:1 InceptionResnetV1 (128-D) Centroid Verification &amp; Session Duplicate Locking</p>
+    </div>
+    <div class="badge-group">
+      <span class="badge">Target Accuracy: &gt;95%</span>
+      <span class="badge">Latency Budget: 2.0s–4.0s</span>
+      <span class="badge badge-warn">Liveness: Excluded (Scope)</span>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- SECTION 1: AUTHENTICATION -->
+    <section class="card">
+      <h2>Step 1: Role-Based Account Authentication</h2>
+      <div class="form-row">
+        <select id="presetAccount" onchange="applyPreset()">
+          <option value="21SCSE101001|Student@2026">Student 01 (21SCSE101001 — Enrolled Group A)</option>
+          <option value="21SCSE101002|Student@2026">Student 02 (21SCSE101002 — Enrolled Group A)</option>
+          <option value="21SCSE999001|Unknown@2026">Volunteer 01 (21SCSE999001 — Unregistered Group B)</option>
+          <option value="FAC_CS01|Instructor@2026">Instructor (FAC_CS01 — Session Controller)</option>
+        </select>
+        <input type="text" id="rollInput" value="21SCSE101001" placeholder="Roll Number / Faculty ID" />
+        <input type="password" id="passInput" value="Student@2026" placeholder="Password" />
+        <button class="btn-primary" onclick="authenticateUser()">Authenticate</button>
+      </div>
+      <div id="authBanner" class="status-banner">Not signed in. Select a role above and click Authenticate.</div>
+    </section>
+
+    <!-- SECTION 2A: INSTRUCTOR DASHBOARD -->
+    <section class="card hidden" id="instructorSection">
+      <h2>Step 2 (Instructor): Lecture Session Window &amp; Live Roster</h2>
+      <div class="form-row">
+        <input type="text" id="courseInput" value="CS401" placeholder="Course Code" />
+        <input type="text" id="roomInput" value="LAB-3" placeholder="Classroom ID" />
+        <input type="number" id="durationInput" value="50" min="5" max="180" style="width:90px;" />
+        <button class="btn-primary" onclick="startLectureSession()">Activate Session Window</button>
+        <button class="btn-danger" onclick="closeLectureSession()">Close Active Session</button>
+        <button class="btn-secondary" onclick="refreshRoster()">Refresh Live Roster</button>
+      </div>
+      <div id="sessionMetaBox" class="meta-box">No active session window open.</div>
+      <h3>Verified Session Roster</h3>
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Roll Number</th>
+            <th>Full Name</th>
+            <th>Euclidean Distance (d)</th>
+            <th>Threshold (&tau;)</th>
+            <th>Total Latency (ms)</th>
+            <th>Timestamp (UTC)</th>
+          </tr>
+        </thead>
+        <tbody id="rosterTableBody">
+          <tr><td colspan="6" style="text-align:center;color:#64748b;">No attendance records yet.</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- SECTION 2B: STUDENT BIOMETRIC PORTAL -->
+    <section class="card hidden" id="studentSection">
+      <h2>Step 2 (Student): Webcam Capture, 5-Frame Enrolment &amp; 1:1 Check-In</h2>
+      <div class="grid-2col">
+        <div>
+          <video id="webcamVideo" autoplay playsinline></video>
+          <canvas id="captureCanvas" width="640" height="480" class="hidden"></canvas>
+          <p class="hint">Position face 0.5m–1.0m from camera under normal indoor lighting. Raw frames are processed in RAM only and never saved to disk.</p>
+        </div>
+        <div>
+          <div class="action-block">
+            <h3>A. One-Time Quality-Gated Enrolment</h3>
+            <p class="hint">Captures 5 sequential frontal frames (400 ms apart), verifies Laplacian sharpness &ge; 80.0, and saves an L2-normalized 128-D centroid.</p>
+            <button class="btn-secondary" id="enrolBtn" onclick="runFiveFrameEnrolment()">Capture 5 Frames &amp; Enrol Centroid</button>
+          </div>
+
+          <div class="action-block">
+            <h3>B. Live 1:1 Attendance Verification</h3>
+            <div class="form-row">
+              <input type="text" id="sessionIdField" placeholder="Paste Active Session ID (sess-...)" />
+              <select id="testCaseTag">
+                <option value="TC-02">TC-02: Session 1 Check-In</option>
+                <option value="TC-03">TC-03: Session 2 Check-In</option>
+                <option value="TC-04">TC-04: Minor Pose / Glasses</option>
+                <option value="TC-05">TC-05: Duplicate Submission Test</option>
+                <option value="TC-07">TC-07: Unknown / Proxy Mismatch</option>
+              </select>
+            </div>
+            <button class="btn-primary" onclick="runLiveVerification()">Verify Identity &amp; Mark Attendance</button>
+          </div>
+        </div>
+      </div>
+
+      <h3>API Payload &amp; Latency Telemetry Output</h3>
+      <pre id="apiOutputConsole">Awaiting action...</pre>
+    </section>
+
+    <!-- SECTION 3: LIVE TELEMETRY AUDIT LOG -->
+    <section class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <h2>Stage 8 Evaluation Telemetry Log (Live Database Stream)</h2>
+        <button class="btn-secondary" onclick="loadTelemetryLogs()">Refresh Telemetry</button>
+      </div>
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Test Case</th>
+            <th>Subject Type</th>
+            <th>Outcome Status</th>
+            <th>Distance (d)</th>
+            <th>Threshold (&tau;)</th>
+            <th>Latency (ms)</th>
+            <th>Logged At (UTC)</th>
+          </tr>
+        </thead>
+        <tbody id="telemetryTableBody">
+          <tr><td colspan="7" style="text-align:center;color:#64748b;">Click Refresh Telemetry to view logged trials.</td></tr>
+        </tbody>
+      </table>
+    </section>
+  </main>
+
+  <script src="/static/js/app.js"></script>
+</body>
+</html>
